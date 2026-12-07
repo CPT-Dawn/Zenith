@@ -181,12 +181,12 @@ fn init_with_force_replaces_the_config() {
 }
 
 #[test]
-fn check_warns_about_the_deprecated_runners_names_but_passes() {
-    let scratch = Scratch::new("check-runners");
+fn check_warns_about_a_leftover_cockpit_but_passes() {
+    let scratch = Scratch::new("check-cockpit");
     let config = scratch.file("config.toml");
     std::fs::write(
         &config,
-        "[layout]\nleft = [\"runners\"]\n\n[runners]\nexpected = 1\n",
+        "[layout]\nleft = [\"cockpit\"]\n\n[cockpit]\nexpected = 1\n",
     )
     .unwrap();
 
@@ -198,8 +198,8 @@ fn check_warns_about_the_deprecated_runners_names_but_passes() {
     assert_eq!(
         stderr(&output),
         format!(
-            "{path}:2:9: warning: module `runners` is deprecated and goes in the next release; use `cockpit`\n\
-             {path}:4:2: warning: [runners] is deprecated and goes in the next release; rename it to [cockpit]\n"
+            "{path}:2:9: warning: module `cockpit` was removed in 2.6.0 and is ignored; use `runners` for the runner fleet\n\
+             {path}:4:2: warning: [cockpit] was removed in 2.6.0 and is ignored; runner keys go in [runners]\n"
         )
     );
 }

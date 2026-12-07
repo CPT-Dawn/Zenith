@@ -7,8 +7,8 @@ use super::layout::Section;
 use super::theme::ThemeConfig;
 use crate::modules::calendar::CalendarConfig;
 use crate::modules::clipboard::ClipboardConfig;
-use crate::modules::cockpit::CockpitConfig;
 use crate::modules::media::MediaConfig;
+use crate::modules::runners::RunnersConfig;
 use crate::modules::todo::TodoConfig;
 use crate::modules::{ModuleId, clock::ClockConfig, logo::LogoConfig, system::SystemConfig};
 
@@ -24,12 +24,11 @@ pub struct ResolvedConfig {
     pub system: SystemConfig,
     pub todo: TodoConfig,
     pub clipboard: ClipboardConfig,
-    /// `[cockpit]`, or the deprecated `[runners]` (as a cockpit without feeds) when
-    /// that is the table written. The `runners` module uses its runner keys.
-    pub cockpit: CockpitConfig,
+    pub runners: RunnersConfig,
     /// Generated `:root { --zb-…: … }` block layered above the theme.
     pub css_overrides: String,
-    /// Deprecations: valid, but worth telling the user (`check` prints them).
+    /// Valid, but worth telling the user (`check` prints them, the log warns):
+    /// leftovers of removed modules that are ignored.
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -54,7 +53,7 @@ impl ResolvedConfig {
             ModuleId::System => &self.system.actions,
             ModuleId::Todo => &self.todo.actions,
             ModuleId::Clipboard => &self.clipboard.actions,
-            ModuleId::Cockpit | ModuleId::Runners => &self.cockpit.runners.actions,
+            ModuleId::Runners => &self.runners.actions,
         }
     }
 }

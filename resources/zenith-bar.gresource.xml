@@ -21,6 +21,5 @@
     <file preprocess="xml-stripblanks">icons/scalable/actions/zb-clipboard-paused-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/zb-clipboard-offline-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/zb-runners-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">icons/scalable/actions/zb-cockpit-symbolic.svg</file>
   </gresource>
 </gresources>

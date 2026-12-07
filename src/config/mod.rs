@@ -52,7 +52,7 @@ pub fn resolve(text: &str) -> Result<ResolvedConfig, Vec<Diagnostic>> {
         return Err(diagnostics);
     }
 
-    let warnings = validate::deprecations(text, &document);
+    let warnings = validate::removed(text, &document);
     Ok(build(&document, raw, warnings))
 }
 
@@ -85,16 +85,6 @@ fn build(
     };
     let css_overrides = theme::override_block(&bar, &raw.theme);
 
-    // Writing both tables is an error, so at most one of them is set.
-    let cockpit = if validate::lookup(document, &["runners"]).is_some() {
-        crate::modules::cockpit::CockpitConfig {
-            runners: raw.runners,
-            feeds: Vec::new(),
-        }
-    } else {
-        raw.cockpit
-    };
-
     ResolvedConfig {
         bar,
         layout,
@@ -106,7 +96,7 @@ fn build(
         system: raw.system,
         todo: raw.todo,
         clipboard: raw.clipboard,
-        cockpit,
+        runners: raw.runners,
         css_overrides,
         warnings,
     }

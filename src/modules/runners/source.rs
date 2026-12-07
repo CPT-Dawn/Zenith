@@ -237,8 +237,7 @@ async fn poll_once(weak: &Weak<RunnersSource>, generation: u64) -> Result<Fleet,
     let alive = || weak.upgrade().filter(|s| s.current(generation));
     let gone = || Health::Waiting;
 
-    // No repos, nothing to ask GitHub: don't run token_command at all. The cockpit
-    // keeps an idle runner fleet this way when only feeds are configured.
+    // No repos, nothing to ask GitHub: don't run token_command at all.
     {
         let source = alive().ok_or_else(gone)?;
         let inner = source.inner.borrow();
