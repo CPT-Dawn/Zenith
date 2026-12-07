@@ -7,10 +7,10 @@ fn runners_are_off_until_they_are_in_the_layout() {
     let config = resolve("").expect("defaults are valid");
 
     assert!(!config.layout.contains(ModuleId::Runners));
-    assert_eq!(config.cockpit.runners.repos, Vec::<String>::new());
-    assert_eq!(config.cockpit.runners.interval, 30);
-    assert_eq!(config.cockpit.runners.token_command, "gh auth token");
-    assert_eq!(config.cockpit.runners.api_url, "https://api.github.com");
+    assert_eq!(config.runners.repos, Vec::<String>::new());
+    assert_eq!(config.runners.interval, 30);
+    assert_eq!(config.runners.token_command, "gh auth token");
+    assert_eq!(config.runners.api_url, "https://api.github.com");
 }
 
 #[test]
@@ -33,21 +33,12 @@ on_right_click = ""
         config.layout.left,
         vec![ModuleId::Clipboard, ModuleId::Runners]
     );
-    assert_eq!(
-        config.cockpit.runners.repos,
-        ["CPT-Dawn/PeekaBus", "acme/web.site"]
-    );
-    assert_eq!(config.cockpit.runners.expected, 7);
-    assert_eq!(config.cockpit.runners.interval, 60);
-    assert_eq!(config.cockpit.runners.token_command, "pass github/token");
-    assert_eq!(
-        config.cockpit.runners.api_url,
-        "https://ghe.example.com/api/v3"
-    );
-    assert_eq!(
-        config.cockpit.runners.actions.on_right_click.as_deref(),
-        Some("")
-    );
+    assert_eq!(config.runners.repos, ["CPT-Dawn/PeekaBus", "acme/web.site"]);
+    assert_eq!(config.runners.expected, 7);
+    assert_eq!(config.runners.interval, 60);
+    assert_eq!(config.runners.token_command, "pass github/token");
+    assert_eq!(config.runners.api_url, "https://ghe.example.com/api/v3");
+    assert_eq!(config.runners.actions.on_right_click.as_deref(), Some(""));
 }
 
 fn messages(text: &str) -> Vec<String> {
@@ -82,5 +73,63 @@ fn the_token_command_and_api_url_must_be_usable() {
             "token_command must not be empty",
             "api_url must start with https:// or http://",
         ]
+    );
+}
+
+#[test]
+fn runners_carry_no_deprecation_warnings() {
+    let config = resolve("[layout]\nleft = [\"runners\"]\n\n[runners]\nexpected = 1\n")
+        .expect("valid config");
+
+    assert_eq!(config.layout.left, vec![ModuleId::Runners]);
+    assert_eq!(config.runners.expected, 1);
+    assert_eq!(config.warnings, Vec::new());
+}
+
+fn warnings(text: &str) -> Vec<(usize, usize, String)> {
+    resolve(text)
+        .expect("a leftover cockpit still loads")
+        .warnings
+        .into_iter()
+        .map(|d| (d.line, d.column, d.message))
+        .collect()
+}
+
+#[test]
+fn a_leftover_cockpit_table_is_ignored_with_a_warning() {
+    let text = r#"
+[cockpit]
+repos = ["acme/web"]
+interval = "soon"
+
+[[cockpit.feeds]]
+command = "my-feed"
+"#;
+
+    assert_eq!(resolve(text).unwrap().runners.repos, Vec::<String>::new());
+    assert_eq!(
+        warnings(text),
+        [(
+            2,
+            2,
+            "[cockpit] was removed in 2.6.0 and is ignored; runner keys go in [runners]"
+                .to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_leftover_cockpit_module_is_dropped_from_the_layout_with_a_warning() {
+    let text = "[layout]\nleft = [\"clock\", \"cockpit\"]\n";
+
+    assert_eq!(resolve(text).unwrap().layout.left, vec![ModuleId::Clock]);
+    assert_eq!(
+        warnings(text),
+        [(
+            2,
+            18,
+            "module `cockpit` was removed in 2.6.0 and is ignored; use `runners` for the runner fleet"
+                .to_string()
+        )]
     );
 }

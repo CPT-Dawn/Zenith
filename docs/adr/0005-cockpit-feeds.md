@@ -1,5 +1,7 @@
 # The cockpit renders feeds from user commands, through a versioned JSON contract
 
+**Status: withdrawn in 2.6.0.** The cockpit served one user, and a separate desk display now does its job, so Zenith removed it. The `runners` module and `[runners]` are no longer deprecated and stay as they were before this record. A leftover `cockpit` in `[layout]` or a `[cockpit]` table is ignored with a warning. The record below is kept as history.
+
 The `runners` module grew into the `cockpit`: the runner fleet plus anything the user wants watched (AI usage limits, job queues, leases). Zenith ships to everyone on GitHub and the AUR, so it must not learn about any of those services. Instead the user configures **feed** commands; each prints one JSON document (contract version 1) describing **glance** chips for the bar and sections (meter and text rows) for the cockpit popover, and Zenith renders whatever it says. Personal logic and credentials stay in the user's command.
 
 ## Decisions
