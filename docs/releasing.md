@@ -40,13 +40,13 @@ Locally (Arch, needs `git-cliff`, `makepkg`, `namcap`):
 
 ## One-time setup
 
-The AUR push needs the repository secret `AUR_SSH_PRIVATE_KEY`: the private half of `zenith-aur-ci`, an SSH key used only by this workflow. The same key creates `zenith-bar-bin` on its first push.
+The AUR push needs the repository secret `AUR_SSH_PRIVATE_KEY`: the private half of `aur-ci`, the CI key shared by every repo of yours that publishes to the AUR (an AUR key can push to every package on the account, so a key per repo would isolate nothing). The same key creates `zenith-bar-bin` on its first push.
 
-The key lives in 1Password as the SSH Key item `zenith-aur-ci` in the `CI` vault (DotFiles ADR 0001), and `.op/github.env` maps the secret to it. GitHub's copy is never the source:
+The key lives in 1Password as the SSH Key item `aur-ci` in the `CI` vault (DotFiles ADR 0001), and `.op/github.env` maps the secret to it. GitHub's copy is never the source:
 
 1. Create the item in the `CI` vault (New Item → SSH Key → generate Ed25519) and add its public key to the AUR account that maintains both packages (My Account → SSH Public Key, one key per line, next to the personal key).
 2. From the repo, in your own shell, run `dots secrets sync` to set `AUR_SSH_PRIVATE_KEY` from the item.
 
-To rotate, replace the key in the item, swap the public half on the AUR account, and run `dots secrets sync` again. The workflow also accepts the key base64-encoded, but the 1Password reference already gives it as OpenSSH text.
+To rotate, replace the key in the item, swap the public half on the AUR account, and run `dots secrets sync` again in every repo that uses it. The workflow also accepts the key base64-encoded, but the 1Password reference already gives it as OpenSSH text.
 
 [Back to the README](../README.md)
