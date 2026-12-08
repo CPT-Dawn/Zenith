@@ -1,0 +1,140 @@
+name: AUR git package
+
+# Creates or updates the zenith-bar-git AUR package (the latest main, built
+# from a git checkout). Run it once to create the package and again whenever
+# packaging/aur-git/PKGBUILD or the install file changes. The package tracks
+# main by itself: its pkgver() reads the version from git at build time, so no
+# push is needed per commit.
+#
+# Run with publish off (the default) to build the package, run namcap and
+# collect PKGBUILD, .SRCINFO and the install file as an artifact. Turn publish
+# on to push those files to ssh://aur@aur.archlinux.org/zenith-bar-git.git.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Push the result to the AUR (off: build and check only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur-git
+  cancel-in-progress: false
+
+jobs:
+  aur-git:
+    name: AUR package (zenith-bar-git)
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Install tools
+        run: |
+          pacman -Syu --noconfirm --needed git openssh namcap sudo
+          # makepkg refuses to run as root, and --syncdeps needs pacman via sudo.
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+          chmod 440 /etc/sudoers.d/builder
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Stage the package files
+        run: |
+          mkdir /home/builder/work
+          cp packaging/aur-git/PKGBUILD packaging/aur/zenith-bar.install /home/builder/work/
+          chown -R builder: /home/builder/work
+
+      - name: Build the package
+        working-directory: /home/builder/work
+        run: runuser -u builder -- makepkg --syncdeps --noconfirm
+
+      - name: Lint with namcap
+        working-directory: /home/builder/work
+        run: |
+          # Report only, like the release workflow's AUR job.
+          namcap PKGBUILD
+          namcap ./*.pkg.tar.*
+
+      - name: Generate .SRCINFO
+        working-directory: /home/builder/work
+        shell: bash
+        run: |
+          set -euo pipefail
+          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+          chown builder: .SRCINFO
+          cat PKGBUILD >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload AUR files
+        uses: actions/upload-artifact@v4
+        with:
+          name: aur-files-zenith-bar-git
+          path: |
+            /home/builder/work/PKGBUILD
+            /home/builder/work/zenith-bar.install
+            /home/builder/work/.SRCINFO
+          include-hidden-files: true
+
+      - name: Configure SSH for the AUR
+        if: env.PUBLISH == 'true'
+        shell: bash
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "Secret AUR_SSH_PRIVATE_KEY is not set." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          # Accept the key as-is or base64-encoded.
+          if grep -q "BEGIN .*PRIVATE KEY" <<<"$AUR_SSH_PRIVATE_KEY"; then
+            printf '%s\n' "$AUR_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/aur
+          else
+            printf '%s' "$AUR_SSH_PRIVATE_KEY" | tr -d '\r\n' | base64 -d > ~/.ssh/aur
+          fi
+          chmod 600 ~/.ssh/aur
+          ssh-keygen -y -f ~/.ssh/aur >/dev/null
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts
+          # Container jobs set HOME=/github/home, but ssh ignores $HOME and
+          # reads ~ from passwd (/root), so spell every path out.
+          cat > ~/.ssh/config <<EOF
+          Host aur.archlinux.org
+            User aur
+            IdentityFile $HOME/.ssh/aur
+            UserKnownHostsFile $HOME/.ssh/known_hosts
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+          echo "GIT_SSH_COMMAND=ssh -F $HOME/.ssh/config" >> "$GITHUB_ENV"
+
+      - name: Push to the AUR
+        if: env.PUBLISH == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Cloning a package that doesn't exist yet gives an empty repo, and
+          # the first push creates it.
+          git clone ssh://aur@aur.archlinux.org/zenith-bar-git.git aur-repo
+          cd aur-repo
+          cp /home/builder/work/PKGBUILD /home/builder/work/zenith-bar.install /home/builder/work/.SRCINFO .
+          git config user.name "github-actions[bot]"
+          git config user.email "ping@cptdawn.dev"
+          git add PKGBUILD zenith-bar.install .SRCINFO
+          if git diff --cached --quiet; then
+            echo "AUR package already up to date."
+            exit 0
+          fi
+          pkgver="$(sed -n 's/^\tpkgver = //p' .SRCINFO)"
+          pkgrel="$(sed -n 's/^\tpkgrel = //p' .SRCINFO)"
+          if git rev-parse --verify -q HEAD >/dev/null; then
+            git commit -m "zenith-bar-git: update to ${pkgver}-${pkgrel}"
+          else
+            git commit -m "zenith-bar-git: initial import (${pkgver}-${pkgrel})"
+          fi
+          git push origin HEAD:master

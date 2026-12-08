@@ -8,6 +8,8 @@ A release is one tag push. `.github/workflows/release.yml` then:
    - `zenith-bar` from `packaging/aur/PKGBUILD`, building from the tag archive;
    - `zenith-bar-bin` from `packaging/aur-bin/PKGBUILD`, repackaging the tarball from step 2.
 
+A third package, `zenith-bar-git`, tracks main and is not part of a release: its `pkgver()` reads the version from git at build time. `packaging/aur-git/PKGBUILD` is published by hand with the **AUR git package** workflow (`.github/workflows/aur-git.yml`): run it once to create the package and again whenever that PKGBUILD changes. With `publish` off (the default) it builds the package, runs namcap and uploads the files without pushing. Keep its `depends`, `optdepends`, `check()` and `package()` in step with `packaging/aur/PKGBUILD`.
+
 Pre-release tags such as `v2.1.0-rc.1` produce a GitHub pre-release (with the tarball) and leave the AUR alone.
 
 Keep the `depends` arrays of the two PKGBUILDs identical; the packaging tests fail if they drift.
