@@ -4,14 +4,15 @@ Zenith runs on any Wayland compositor that implements `wlr-layer-shell`. Hyprlan
 
 ## Arch Linux (AUR)
 
-Two packages, pick one:
+Three packages, pick one:
 
 ```sh
 paru -S zenith-bar-bin  # prebuilt binary: installs in seconds, no Rust needed
-paru -S zenith-bar      # builds from source (several minutes, pulls in cargo)
+paru -S zenith-bar      # builds the latest release from source (several minutes, pulls in cargo)
+paru -S zenith-bar-git  # builds the latest main from source (for testing unreleased changes)
 ```
 
-Both install the same single binary, `/usr/bin/zenith-bar`, and conflict with each other, so switching is just installing the other one. `zenith-bar-bin` repackages the `zenith-bar-<version>-x86_64.tar.gz` attached to each [GitHub Release](https://github.com/CPT-Dawn/Zenith/releases), built in an Arch container by the release workflow. To check a tarball came from that workflow:
+All three install the same single binary, `/usr/bin/zenith-bar`, and conflict with each other, so switching is just installing another one. `zenith-bar-bin` repackages the `zenith-bar-<version>-x86_64.tar.gz` attached to each [GitHub Release](https://github.com/CPT-Dawn/Zenith/releases), built in an Arch container by the release workflow. To check a tarball came from that workflow:
 
 ```sh
 gh attestation verify zenith-bar-2.2.0-x86_64.tar.gz --repo CPT-Dawn/Zenith

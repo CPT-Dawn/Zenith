@@ -43,7 +43,8 @@ paru -S zenith-bar-bin
 **AUR, built from source**
 
 ```sh
-paru -S zenith-bar
+paru -S zenith-bar      # the latest release
+paru -S zenith-bar-git  # the latest main
 ```
 
 **Release tarball** (any glibc distro with GTK 4.22+ and gtk4-layer-shell): extract `zenith-bar-<version>-x86_64.tar.gz` from the [latest release](https://github.com/CPT-Dawn/Zenith/releases/latest) and put `zenith-bar` on your `PATH`.
