@@ -9,12 +9,12 @@ use std::rc::Rc;
 use gtk4::gio::prelude::*;
 use gtk4::{gio, glib};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 
 use crate::modules::{Shared, ViewState, if_alive};
 
 /// The pure model a [`ZonedSource`] runs: local time and config in, view state out.
-pub type ZonedModel<C> = fn(&Zoned, &C) -> ViewState;
+pub type ZonedModel<C> = fn(&ZonedDateTime, &C) -> ViewState;
 
 pub struct ZonedSource<C> {
     name: &'static str,
@@ -65,7 +65,7 @@ impl<C: 'static> ZonedSource<C> {
 
     /// Publish the current state and arm a one-shot timer for the next boundary.
     fn update(self: &Rc<Self>) {
-        let now = Zoned::new(Timestamp::now(), self.zone.borrow().clone());
+        let now = ZonedDateTime::new(Timestamp::now(), self.zone.borrow().clone());
         let mut state = (self.model)(&now, &self.config.borrow());
         let wake = state.next_wake.take();
         self.state.set(state);
@@ -184,7 +184,7 @@ fn local_zone(name: &str) -> TimeZone {
 /// A config problem if `format` is not a valid strftime-style format, as `(key, message)`.
 /// `module` names the format in the message (`invalid clock format: …`).
 pub fn format_problems(module: &str, format: &str) -> Vec<(&'static str, String)> {
-    let sample = Timestamp::UNIX_EPOCH.to_zoned(TimeZone::UTC);
+    let sample = Timestamp::UNIX_EPOCH.to_zoned_datetime(TimeZone::UTC);
     match jiff::fmt::strtime::format(format, &sample) {
         Ok(_) => Vec::new(),
         Err(e) => vec![("format", format!("invalid {module} format: {e}"))],
