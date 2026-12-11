@@ -27,7 +27,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel git rust gtk4 gtk4-layer-shell libsoup3
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 

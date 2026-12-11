@@ -37,7 +37,7 @@ jobs:
           useradd --create-home builder
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Test release notes
         run: |

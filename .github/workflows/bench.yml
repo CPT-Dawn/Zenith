@@ -37,7 +37,7 @@ jobs:
           setcap -r /usr/bin/sway
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Harness unit tests
         run: cargo test --manifest-path bench/Cargo.toml
