@@ -45,7 +45,7 @@ jobs:
         run: pacman -Syu --noconfirm --needed git git-cliff github-cli
 
       - name: Checkout the tag
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
@@ -81,7 +81,7 @@ jobs:
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload notes
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: release-notes.md
@@ -120,7 +120,7 @@ jobs:
             base-devel git rust gtk4 gtk4-layer-shell libsoup3 github-cli
 
       - name: Checkout the tag
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
 
@@ -150,12 +150,12 @@ jobs:
 
       - name: Attest build provenance
         if: env.DRY_RUN != 'true'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.tar.gz
 
       - name: Upload tarball
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binary
           path: dist/
@@ -186,7 +186,7 @@ jobs:
           useradd --create-home builder
 
       - name: Checkout the tag
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
 
@@ -238,7 +238,7 @@ jobs:
 
       - name: Download the release tarball
         if: matrix.package == 'zenith-bar-bin'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binary
           path: dist
@@ -259,7 +259,7 @@ jobs:
           cat PKGBUILD >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload AUR files
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aur-files-${{ matrix.package }}
           path: |
