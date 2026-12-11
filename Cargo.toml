@@ -33,7 +33,7 @@ gio = { version = "0.22.2", features = ["v2_72"] }
 # its blocking client would stall the main loop (ADR-0002), so the module drives the
 # socket with gio itself.
 # Hoarder ships hoarder-ipc by git only (never crates.io), pinned to a release tag.
-hoarder-ipc = { git = "https://github.com/CPT-Dawn/Hoarder", tag = "v1.0.0", version = "1.0.0" }
+hoarder-ipc = { git = "https://github.com/CPT-Dawn/Hoarder", tag = "v1.0.4", version = "1.0.0" }
 # Bindings to libgio's Unix half (already linked): passing a pipe to the Daemon for
 # thumbnails and reading it back without blocking.
 gio-unix = "0.22.8"
