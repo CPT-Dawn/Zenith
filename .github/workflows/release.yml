@@ -81,7 +81,7 @@ jobs:
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload notes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-notes
           path: release-notes.md
@@ -155,7 +155,7 @@ jobs:
           subject-path: dist/*.tar.gz
 
       - name: Upload tarball
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-binary
           path: dist/
@@ -259,7 +259,7 @@ jobs:
           cat PKGBUILD >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload AUR files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aur-files-${{ matrix.package }}
           path: |
