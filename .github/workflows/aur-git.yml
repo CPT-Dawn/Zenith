@@ -72,7 +72,7 @@ jobs:
           cat PKGBUILD >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload AUR files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aur-files-zenith-bar-git
           path: |
