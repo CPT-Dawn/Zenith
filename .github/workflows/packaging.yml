@@ -25,6 +25,7 @@ permissions:
 
 jobs:
   packaging:
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:

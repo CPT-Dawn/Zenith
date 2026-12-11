@@ -28,6 +28,7 @@ concurrency:
 jobs:
   aur-git:
     name: AUR package (zenith-bar-git)
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     env:
