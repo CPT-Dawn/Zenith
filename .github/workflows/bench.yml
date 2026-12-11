@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   bench:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     # Arch, because v2 needs GTK >= 4.22 and Arch is the primary distro.
     container: archlinux:latest

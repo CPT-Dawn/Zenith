@@ -33,6 +33,7 @@ env:
 jobs:
   notes:
     name: Release notes
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     container: archlinux:latest
     permissions:
@@ -103,6 +104,7 @@ jobs:
   binary:
     name: Release binary
     needs: notes
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     # Built on Arch so it links against the same glibc/GTK that
     # zenith-bar-bin users have.
@@ -168,6 +170,7 @@ jobs:
     name: AUR package (${{ matrix.package }})
     needs: [notes, binary]
     if: needs.notes.outputs.stable == 'true'
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     container: archlinux:latest
     strategy:
