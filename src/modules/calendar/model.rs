@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use super::CalendarConfig;
 use crate::modules::ViewState;
 
-pub fn view_state(now: &Zoned, config: &CalendarConfig) -> ViewState {
+pub fn view_state(now: &ZonedDateTime, config: &CalendarConfig) -> ViewState {
     ViewState {
         // The config resolver rejects invalid formats; this is only a last resort.
         label: jiff::fmt::strtime::format(&config.format, now).unwrap_or_default(),
@@ -18,7 +18,7 @@ pub fn view_state(now: &Zoned, config: &CalendarConfig) -> ViewState {
 
 /// Real time until the next local day starts, rounded up to a whole millisecond
 /// so a millisecond timer cannot fire before the date has changed.
-fn next_midnight(now: &Zoned) -> Option<Duration> {
+fn next_midnight(now: &ZonedDateTime) -> Option<Duration> {
     let tomorrow = now.tomorrow().ok()?.start_of_day().ok()?;
     let until = now.duration_until(&tomorrow).unsigned_abs();
     Some(Duration::from_millis(

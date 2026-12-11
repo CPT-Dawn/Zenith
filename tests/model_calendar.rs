@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use pretty_assertions::assert_eq;
 use zenith_bar::modules::calendar::{CalendarConfig, model};
 
-fn at(time: &str) -> Zoned {
+fn at(time: &str) -> ZonedDateTime {
     time.parse().expect("valid zoned datetime")
 }
 

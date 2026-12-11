@@ -168,7 +168,7 @@ fn until_label(until: Option<&str>, tz: &TimeZone) -> String {
     let Some(at) = until.and_then(|until| until.parse::<Timestamp>().ok()) else {
         return String::new();
     };
-    format!(" until {}", at.to_zoned(tz.clone()).strftime("%H:%M"))
+    format!(" until {}", at.to_zoned_datetime(tz.clone()).strftime("%H:%M"))
 }
 
 /// Whitespace runs (newlines and indentation too) as single spaces, cut to fit.
