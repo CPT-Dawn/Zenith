@@ -7,6 +7,21 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 v2 is a clean break from v1. Releases before 2.0.0 predate conventional
 commits; their notes live on the GitHub Releases page.
 
+## [2.6.1] - 2026-12-17
+
+### Features
+
+- **aur:** Zenith-bar-git, fresh from main (no tag needed)
+
+### Bug Fixes
+
+- **deps:** Patch serde_json, unyank serde
+
+### Documentation
+
+- **agents:** Wire up the skills and the factory
+- Add a security policy, no public bug drops
+
 ## [2.6.0] - 2026-12-07
 
 ### Refactoring
