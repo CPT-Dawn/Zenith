@@ -1,10 +1,14 @@
 name: Release
 
-# Pushing a vX.Y.Z tag publishes a GitHub Release with git-cliff notes and a
-# prebuilt x86_64 tarball, then updates the zenith-bar and zenith-bar-bin AUR
-# packages. Pre-release tags (vX.Y.Z-rc.1) get a GitHub pre-release with the
+# Pushing a vX.Y.Z tag builds a prebuilt x86_64 tarball, installs and starts
+# both packages on a clean Arch system, publishes a GitHub Release with git-cliff
+# notes, then updates the zenith-bar and zenith-bar-bin AUR packages. Pre-release tags (vX.Y.Z-rc.1) get a GitHub pre-release with the
 # tarball and leave the AUR alone. Run it by hand with dry_run to preview the
 # notes, tarball, PKGBUILDs and .SRCINFOs as artifacts without publishing.
+#
+# security-release.yml calls it for an automatic release, with the commit to
+# build: there is no tag yet, and the publish job makes one. release-check.yml
+# calls it with dry_run when this file changes.
 
 on:
   push:
@@ -18,6 +22,22 @@ on:
         description: "Only build the notes and AUR files; publish nothing"
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      tag:
+        description: The version's tag (v1.2.3)
+        type: string
+        required: true
+      ref:
+        description: The commit an automatic release builds and tags
+        type: string
+        default: ""
+      dry_run:
+        type: boolean
+        default: false
+    secrets:
+      AUR_SSH_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -28,7 +48,9 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
-  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+  DRY_RUN: ${{ inputs.dry_run || false }}
+  # What to build: an automatic release's commit, else the tag.
+  REF: ${{ inputs.ref || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
 
 jobs:
   notes:
@@ -36,18 +58,16 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     container: archlinux:latest
-    permissions:
-      contents: write
     outputs:
       stable: ${{ steps.kind.outputs.stable }}
     steps:
       - name: Install tools
-        run: pacman -Syu --noconfirm --needed git git-cliff github-cli
+        run: pacman -Syu --noconfirm --needed git git-cliff
 
       - name: Checkout the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.REF }}
           fetch-depth: 0
 
       - name: Classify the tag
@@ -75,31 +95,19 @@ jobs:
             exit 1
           fi
 
+      # An automatic release brings its own notes.
       - name: Render notes with git-cliff
+        if: ${{ !inputs.ref }}
         run: |
           git-cliff --current --strip header -o release-notes.md
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload notes
+        if: ${{ !inputs.ref }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: release-notes.md
-
-      - name: Publish GitHub Release
-        if: env.DRY_RUN != 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          args=(--verify-tag --title "Zenith ${TAG#v}" --notes-file release-notes.md)
-          [[ "${{ steps.kind.outputs.stable }}" == "true" ]] || args+=(--prerelease)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "Zenith ${TAG#v}" --notes-file release-notes.md
-          else
-            gh release create "$TAG" "${args[@]}"
-          fi
 
   binary:
     name: Release binary
@@ -109,20 +117,16 @@ jobs:
     # Built on Arch so it links against the same glibc/GTK that
     # zenith-bar-bin users have.
     container: archlinux:latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     steps:
       - name: Install tools
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel git rust gtk4 gtk4-layer-shell libsoup3 github-cli
+            base-devel git rust gtk4 gtk4-layer-shell libsoup3
 
       - name: Checkout the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.REF }}
 
       - name: Test
         run: cargo test --locked --release
@@ -148,28 +152,156 @@ jobs:
             --binary target/release/zenith-bar --out dist
           cat dist/*.sha256 >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Attest build provenance
-        if: env.DRY_RUN != 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/*.tar.gz
-
       - name: Upload tarball
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binary
           path: dist/
 
-      - name: Attach to the GitHub Release
-        if: env.DRY_RUN != 'true'
+  # The last gate before anything is published: both packages, built from this
+  # commit and this very tarball, install on a clean Arch system and run there.
+  packages:
+    name: Install on clean Arch
+    needs: [notes, binary]
+    # A pre-release has no packages: the AUR only gets stable versions.
+    if: needs.notes.outputs.stable == 'true'
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools and a headless desktop
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git rust gtk4 gtk4-layer-shell libsoup3 \
+            sway dbus mesa ttf-dejavu
+          # Arch gives sway cap_sys_nice, which a container can't grant.
+          setcap -r /usr/bin/sway
+          useradd --create-home builder
+
+      - name: Checkout the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+
+      # From the workflow's own commit: an older release doesn't have it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ci
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Download the release tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binary
+          path: dist
+
+      - name: Build both packages
+        run: |
+          version="${TAG#v}"
+          work=/home/builder/work
+          git config --global --add safe.directory '*'
+          mkdir -p "$work"/{sources,zenith-bar,zenith-bar-bin}
+          # Under the names the PKGBUILDs give them, so makepkg downloads nothing.
+          git archive --format=tar.gz --prefix="Zenith-$version/" -o "$work/sources/zenith-bar-$version.tar.gz" HEAD
+          cp "dist/zenith-bar-$version-x86_64.tar.gz" "$work/sources/"
+          cp -a .github packaging "$work/"
+          chown -R builder: "$work"
+          as_builder() { runuser -u builder -- env HOME=/home/builder SRCDEST="$work/sources" PKGDEST="$work" "$@"; }
+          cd "$work/zenith-bar"
+          as_builder bash ../.github/scripts/generate_aur_files.sh --tag "$TAG" --package zenith-bar --tarball "$work/sources/zenith-bar-$version.tar.gz"
+          as_builder makepkg --nodeps --noconfirm
+          cd "$work/zenith-bar-bin"
+          as_builder bash ../.github/scripts/generate_aur_files.sh --tag "$TAG" --package zenith-bar-bin --tarball "$work/sources/zenith-bar-$version-x86_64.tar.gz"
+          as_builder makepkg --nodeps --noconfirm
+
+      - name: Install and start each
+        run: |
+          for pkg in zenith-bar zenith-bar-bin; do
+            pacman -U --noconfirm "/home/builder/work/$pkg-${TAG#v}"-*.pkg.tar.*
+            .ci/.github/scripts/start_installed.sh "${TAG#v}"
+            pacman -R --noconfirm "$pkg"
+          done
+
+  publish:
+    name: GitHub Release
+    needs: [notes, binary, packages]
+    if: ${{ !inputs.dry_run && !cancelled() && needs.binary.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.packages.result) }}
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the release tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binary
+          path: dist
+
+      - name: Download the notes
+        if: ${{ !inputs.ref }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+
+      # A signed release brings its tag. An automatic one gets it here, now that
+      # everything above has passed. A tag made with this token starts nothing.
+      - if: inputs.ref
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: plan
+
+      - name: Tag the automatic release
+        if: inputs.ref
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # On a re-run the tag may be there already.
+          have=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha 2> /dev/null) || have=""
+          if [[ "$have" == "$REF" ]]; then exit 0; fi
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -F message=@plan/tag.txt \
+            -f object="$REF" -f type=commit -f 'tagger[name]=github-actions[bot]' \
+            -f 'tagger[email]=41898282+github-actions[bot]@users.noreply.github.com' --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$tag" --silent
+
+      - name: Publish the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: ${{ inputs.ref && 'plan/notes.md' || 'release-notes.md' }}
+          STABLE: ${{ needs.notes.outputs.stable }}
+        run: |
+          set -euo pipefail
+          args=(--verify-tag --title "Zenith ${TAG#v}" --notes-file "$NOTES")
+          [[ "$STABLE" == "true" ]] || args+=(--prerelease)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Zenith ${TAG#v}" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "${args[@]}"
+          fi
+          gh release upload "$TAG" dist/* --clobber
 
   aur:
     name: AUR package (${{ matrix.package }})
-    needs: [notes, binary]
-    if: needs.notes.outputs.stable == 'true'
+    needs: [notes, packages, publish]
+    # A dry run of an existing tag still shows its PKGBUILDs. Without a tag
+    # there is no source archive to checksum.
+    if: ${{ !cancelled() && needs.notes.outputs.stable == 'true' && needs.packages.result == 'success' && (needs.publish.result == 'success' || (inputs.dry_run && !inputs.ref)) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     container: archlinux:latest
@@ -188,7 +320,7 @@ jobs:
       - name: Checkout the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.REF }}
 
       - name: Configure SSH for the AUR
         if: env.DRY_RUN != 'true'
@@ -272,6 +404,8 @@ jobs:
         if: env.DRY_RUN != 'true'
         shell: bash
         working-directory: aur-repo
+        env:
+          HOW: ${{ inputs.ref && ' (automatic security release)' || '' }}
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$PWD"
@@ -282,5 +416,5 @@ jobs:
             echo "AUR package already up to date."
             exit 0
           fi
-          git commit -m "${{ matrix.package }}: update to ${TAG#v}"
+          git commit -m "${{ matrix.package }}: update to ${TAG#v}${HOW}"
           git push origin master

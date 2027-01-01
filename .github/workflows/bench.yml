@@ -16,6 +16,12 @@ on:
       - ".github/workflows/bench.yml"
   pull_request:
   workflow_dispatch:
+  # Called on a release commit before it ships (security-release.yml).
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -38,6 +44,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Harness unit tests
         run: cargo test --manifest-path bench/Cargo.toml

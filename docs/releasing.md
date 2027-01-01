@@ -1,12 +1,13 @@
 # Releasing
 
-A release is one tag push. `.github/workflows/release.yml` then:
+A release is one push of a signed tag. The one exception is a security fix to a dependency, which [releases itself](#automatic-security-releases). `.github/workflows/release.yml` then:
 
-1. renders the notes for that tag with git-cliff (`cliff.toml`) and publishes a GitHub Release,
-2. tests and builds the release binary in an Arch container, packs it with `.github/scripts/package_binary.sh` into `zenith-bar-X.Y.Z-x86_64.tar.gz` (plus `.sha256`), attests its build provenance and attaches both to the release, and
-3. for stable `vX.Y.Z` tags, regenerates `PKGBUILD` and `.SRCINFO` for both AUR packages and pushes them:
+1. renders the notes for that tag with git-cliff (`cliff.toml`), and tests and builds the release binary in an Arch container, packed with `.github/scripts/package_binary.sh` into `zenith-bar-X.Y.Z-x86_64.tar.gz` (plus `.sha256`),
+2. for stable tags, builds both AUR packages from that commit and tarball, installs each on a clean Arch system and runs the benchmark harness's smoke test on it (`.github/scripts/start_installed.sh`),
+3. attests the tarball's build provenance and publishes the GitHub Release with it, and
+4. for stable `vX.Y.Z` tags, regenerates `PKGBUILD` and `.SRCINFO` for both AUR packages and pushes them:
    - `zenith-bar` from `packaging/aur/PKGBUILD`, building from the tag archive;
-   - `zenith-bar-bin` from `packaging/aur-bin/PKGBUILD`, repackaging the tarball from step 2.
+   - `zenith-bar-bin` from `packaging/aur-bin/PKGBUILD`, repackaging the tarball from step 1.
 
 A third package, `zenith-bar-git`, tracks main and is not part of a release: its `pkgver()` reads the version from git at build time. `packaging/aur-git/PKGBUILD` is published by hand with the **AUR git package** workflow (`.github/workflows/aur-git.yml`): run it once to create the package and again whenever that PKGBUILD changes. With `publish` off (the default) it builds the package, runs namcap and uploads the files without pushing. Keep its `depends`, `optdepends`, `check()` and `package()` in step with `packaging/aur/PKGBUILD`.
 
@@ -15,6 +16,8 @@ Pre-release tags such as `v2.1.0-rc.1` produce a GitHub pre-release (with the ta
 Keep the `depends` arrays of the two PKGBUILDs identical; the packaging tests fail if they drift.
 
 ## Steps
+
+`.github/workflows/release-pr.yml` keeps a pull request open with the version and changelog done. Merge it and push the signed tag as it says. By hand:
 
 ```sh
 # 1. Bump the version in Cargo.toml (no "v"), refresh the lockfile.
@@ -28,6 +31,24 @@ git push origin main v2.0.0
 ```
 
 The workflow refuses a tag that doesn't match the `Cargo.toml` version.
+
+## Automatic security releases
+
+[`security-release.yml`](../.github/workflows/security-release.yml) releases a security fix without waiting for a maintainer. It runs after every audit of `main`, daily at least:
+
+1. It audits the last release, as shipped. Only RustSec vulnerabilities in crates the packages contain count, and `deny.toml` can ignore one with a reason.
+2. If `main` already has the fixed versions, it takes the last release, changes those crates in `Cargo.lock` to what `main` uses, and bumps the patch version. Nothing else that is unreleased on `main` goes in.
+3. That exact commit has to pass the tests, and its packages have to install and start on a clean Arch system.
+4. Then it tags the commit, publishes it like any other release, merges the tag back into `main`, and opens an issue that says what shipped.
+
+It stands back and opens an issue when the fix needs more than `Cargo.lock`, when `main` holds a version that isn't tagged yet, or after three automatic releases in a week.
+
+```sh
+gh workflow disable security-release.yml                     # stop it (enable turns it back on)
+gh workflow run security-release.yml -f undo=v2.6.1          # ship that version again as the newest
+```
+
+An undo also pauses automatic releases until the next signed one. Pin or ignore the bad update on `main` before that.
 
 ## Previewing
 
