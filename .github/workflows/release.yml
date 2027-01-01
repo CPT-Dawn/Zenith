@@ -1,12 +1,12 @@
 name: Release
 
-# Pushing a vX.Y.Z tag builds a prebuilt x86_64 tarball, installs and starts
+# Pushing a vX.Y.Z tag by hand builds a prebuilt x86_64 tarball, installs and starts
 # both packages on a clean Arch system, publishes a GitHub Release with git-cliff
 # notes, then updates the zenith-bar and zenith-bar-bin AUR packages. Pre-release tags (vX.Y.Z-rc.1) get a GitHub pre-release with the
 # tarball and leave the AUR alone. Run it by hand with dry_run to preview the
 # notes, tarball, PKGBUILDs and .SRCINFOs as artifacts without publishing.
 #
-# security-release.yml calls it for an automatic release, with the commit to
+# security-release.yml calls it for every automatic release, with the commit to
 # build: there is no tag yet, and the publish job makes one. release-check.yml
 # calls it with dry_run when this file changes.
 
@@ -240,6 +240,20 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - if: inputs.ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ci
+          fetch-depth: 0 # every tag
+          persist-credentials: false
+
+      - name: Check that this is still the next release
+        if: inputs.ref
+        working-directory: .ci
+        env:
+          REF: ${{ inputs.ref }}
+        run: .github/scripts/security_release.sh may-publish "$TAG" "$REF"
+
       - name: Download the release tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -257,7 +271,7 @@ jobs:
         with:
           subject-path: dist/*.tar.gz
 
-      # A signed release brings its tag. An automatic one gets it here, now that
+      # A release made by hand brings its tag. An automatic one gets it here, now that
       # everything above has passed. A tag made with this token starts nothing.
       - if: inputs.ref
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -287,9 +301,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NOTES: ${{ inputs.ref && 'plan/notes.md' || 'release-notes.md' }}
           STABLE: ${{ needs.notes.outputs.stable }}
+          AUTOMATIC: ${{ inputs.ref }}
         run: |
           set -euo pipefail
+          (cd dist && sha256sum -c ./*.sha256)
           args=(--verify-tag --title "Zenith ${TAG#v}" --notes-file "$NOTES")
+          if [[ -n "$AUTOMATIC" ]]; then
+            # An automatic release has no GitHub Release yet, unless this run
+            # finishes one. gh publishes it only once every file is attached, and
+            # published files never change: the AUR pins their checksums.
+            draft=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.tagName == env.TAG).isDraft')
+            if [[ "$draft" == false ]]; then
+              echo "$TAG is published already."
+              exit 0
+            fi
+            if [[ "$draft" == true ]]; then gh release delete "$TAG" --yes; fi
+            # One made with this token doesn't start this workflow again.
+            gh release create "$TAG" dist/* "${args[@]}"
+            exit 0
+          fi
           [[ "$STABLE" == "true" ]] || args+=(--prerelease)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "Zenith ${TAG#v}" --notes-file "$NOTES"
@@ -323,6 +353,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
+
+      # From the workflow's own commit: an older release doesn't have it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ci
+          sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: Configure SSH for the AUR
@@ -371,8 +408,15 @@ jobs:
           fi
           chown -R builder: "$GITHUB_WORKSPACE"
 
-      - name: Download the release tarball
-        if: matrix.package == 'zenith-bar-bin'
+      # The published file: a run that finishes a release built another one.
+      - name: Download the published tarball
+        if: matrix.package == 'zenith-bar-bin' && env.DRY_RUN != 'true'
+        run: >-
+          curl -fsSL --retry 5 --retry-all-errors --create-dirs --output-dir dist -O
+          "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/zenith-bar-${TAG#v}-x86_64.tar.gz"
+
+      - name: Download the tarball of a dry run
+        if: matrix.package == 'zenith-bar-bin' && env.DRY_RUN == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binary
@@ -384,7 +428,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(--tag "$TAG" --package "${{ matrix.package }}")
-          # Checksum the exact file the binary job attached to the release.
+          # Checksum the exact file that is attached to the release.
           if [[ "${{ matrix.package }}" == "zenith-bar-bin" ]]; then
             chown -R builder: ../dist
             args+=(--tarball "../dist/zenith-bar-${TAG#v}-x86_64.tar.gz")
@@ -408,7 +452,7 @@ jobs:
         shell: bash
         working-directory: aur-repo
         env:
-          HOW: ${{ inputs.ref && ' (automatic security release)' || '' }}
+          HOW: ${{ inputs.ref && ' (automatic release)' || '' }}
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$PWD"
@@ -419,5 +463,6 @@ jobs:
             echo "AUR package already up to date."
             exit 0
           fi
+          ../.ci/.github/scripts/security_release.sh may-replace . "${TAG#v}"
           git commit -m "${{ matrix.package }}: update to ${TAG#v}${HOW}"
           git push origin master
