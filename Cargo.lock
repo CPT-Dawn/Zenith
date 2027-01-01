@@ -1143,7 +1143,7 @@ checksum = "cfe53a6657fd280eaa890a3bc59152892ffa3e30101319d168b781ed6529b049"
 
 [[package]]
 name = "zenith-bar"
-version = "2.6.1"
+version = "2.6.2"
 dependencies = [
  "env_logger",
  "gio",
