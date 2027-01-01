@@ -10,8 +10,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/release_lib.sh"
 
 tag=$1
-# The workflows whose checks main requires, when release_config.sh names none.
-if [ -z "${REQUIRED_WORKFLOWS+set}" ]; then REQUIRED_WORKFLOWS=(ci.yml deny.yml); fi
 
 # The branch that carried the release commit. An earlier try may have deleted it.
 drop_branch() {
