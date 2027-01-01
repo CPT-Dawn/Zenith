@@ -69,6 +69,7 @@ jobs:
         with:
           ref: ${{ env.REF }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Classify the tag
         id: kind
@@ -127,6 +128,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
 
       - name: Test
         run: cargo test --locked --release
@@ -321,6 +323,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
 
       - name: Configure SSH for the AUR
         if: env.DRY_RUN != 'true'
