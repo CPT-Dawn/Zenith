@@ -21,6 +21,7 @@ automatic_section() { # VERSION FIXES
 }
 prepared_section() { # VERSION UNRELEASED UPDATES
   automatic_section "$1" | trimmed
+  if [ ! -s "$3" ]; then return; fi # no dependency moved
   echo
   echo "### Dependencies"
   echo
