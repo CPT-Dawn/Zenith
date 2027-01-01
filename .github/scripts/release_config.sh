@@ -5,6 +5,7 @@
 APP=Zenith
 SHIPPED_CRATE=Cargo.toml
 BUILD_WORKFLOW=release.yml
+RELEASE_DOCS=docs/releasing.md
 # The AUR packages a release updates. zenith-bar-git follows main by itself.
 AUR_PACKAGES=(zenith-bar zenith-bar-bin)
 VERSIONED_DOCS=()
