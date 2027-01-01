@@ -7,6 +7,21 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 v2 is a clean break from v1. Releases before 2.0.0 predate conventional
 commits; their notes live on the GitHub Releases page.
 
+## [2.6.2] - 2027-01-01
+
+### Bug Fixes
+
+- **deps:** Swap the yanked field-offset for 0.3.8 (#48)
+- Push release commits that GitHub accepts (#53)
+
+### Documentation
+
+- **agents:** The coders here are agents, and it shows (#52)
+
+### Dependencies
+
+- Updated hoarder-ipc 1.0.7, jiff 1.2.0, serde_json 1.0.158, toml 1.2.3+spec-1.1.0, toml_edit 0.25.22+spec-1.1.0
+
 ## [2.6.1] - 2026-12-17
 
 ### Features
