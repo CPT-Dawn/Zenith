@@ -17,9 +17,30 @@ jobs:
       - name: Read the update's metadata
         id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      - name: Queue auto-merge for patch and minor updates
-        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
-        run: gh pr merge --auto --squash "$PR_URL"
+      # Dependabot names a git-tag dependency's new version by commit, so it
+      # calls every hoarder-ipc bump major. Compare the tags it changed.
+      - name: Compare hoarder-ipc's tags
+        id: tag
+        if: steps.meta.outputs.dependency-names == 'hoarder-ipc'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          diff=$(gh pr diff "$PR_URL")
+          major() { sed -nE "s/^[$1]hoarder-ipc = .*tag = \"v([0-9]+)\.[0-9]+\.[0-9]+\".*/\1/p" <<< "$diff"; }
+          old=$(major -)
+          new=$(major +)
+          if [[ $old =~ ^[0-9]+$ && $old == "$new" ]]; then echo "compatible=true" >> "$GITHUB_OUTPUT"; fi
+      # With no required check, GitHub would merge at once instead of waiting.
+      # So this refuses unless the base branch requires at least one.
+      - name: Queue auto-merge for patch and minor updates
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor' || steps.tag.outputs.compatible == 'true'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          required=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]] | length')
+          [ "$required" -gt 0 ] || { echo "::error::$BASE requires no status checks, so the merge would not wait. Not merging."; exit 1; }
+          gh pr merge --auto --squash "$PR_URL"
