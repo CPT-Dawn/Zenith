@@ -5,6 +5,9 @@
 APP=Zenith
 SHIPPED_CRATE=Cargo.toml
 BUILD_WORKFLOW=release.yml
+RELEASE_DOCS=docs/releasing.md
+# The AUR packages a release updates. zenith-bar-git follows main by itself.
+AUR_PACKAGES=(zenith-bar zenith-bar-bin)
 VERSIONED_DOCS=()
 # Changes to these never reach a package.
 UNSHIPPED=(.github docs assets bench tests '*.md' deny.toml cliff.toml)
@@ -19,6 +22,7 @@ automatic_section() { # VERSION FIXES
 }
 prepared_section() { # VERSION UNRELEASED UPDATES
   automatic_section "$1" | trimmed
+  if [ ! -s "$3" ]; then return; fi # no dependency moved
   echo
   echo "### Dependencies"
   echo
@@ -26,8 +30,7 @@ prepared_section() { # VERSION UNRELEASED UPDATES
 }
 link_changelog() { :; }
 
-sign_steps() { # VERSION
-  echo "git fetch origin"
-  echo "git tag -s v$1 -m \"Zenith $1\" origin/main"
-  echo "git push origin v$1"
-}
+# What makes a release a major one besides a breaking commit: returns 0 for yes
+# and 1 for no, and anything else stops the release. BASE is the last release,
+# HEAD is main. Zenith has no such rule.
+also_major() { false; } # BASE

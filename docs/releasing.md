@@ -1,8 +1,8 @@
 # Releasing
 
-A release is one push of a signed tag. The one exception is a security fix to a dependency, which [releases itself](#automatic-security-releases). `.github/workflows/release.yml` then:
+Releases [go out by themselves](#when-a-release-goes-out), and pushing a version tag by hand makes one too. Either way, `.github/workflows/release.yml`:
 
-1. renders the notes for that tag with git-cliff (`cliff.toml`), and tests and builds the release binary in an Arch container, packed with `.github/scripts/package_binary.sh` into `zenith-bar-X.Y.Z-x86_64.tar.gz` (plus `.sha256`),
+1. tests and builds the release binary in an Arch container, packed with `.github/scripts/package_binary.sh` into `zenith-bar-X.Y.Z-x86_64.tar.gz` (plus `.sha256`). For a tag pushed by hand it also renders the notes with git-cliff (`cliff.toml`),
 2. for stable tags, builds both AUR packages from that commit and tarball, installs each on a clean Arch system and runs the benchmark harness's smoke test on it (`.github/scripts/start_installed.sh`),
 3. attests the tarball's build provenance and publishes the GitHub Release with it, and
 4. for stable `vX.Y.Z` tags, regenerates `PKGBUILD` and `.SRCINFO` for both AUR packages and pushes them:
@@ -15,40 +15,67 @@ Pre-release tags such as `v2.1.0-rc.1` produce a GitHub pre-release (with the ta
 
 Keep the `depends` arrays of the two PKGBUILDs identical; the packaging tests fail if they drift.
 
-## Steps
+## When a release goes out
 
-`.github/workflows/release-pr.yml` keeps a pull request open with the version and changelog done. Merge it and push the signed tag as it says. By hand:
+Releases go out by themselves. [`security-release.yml`](../.github/workflows/security-release.yml) runs after every audit of `main`, daily at least, and releases the first of these that applies:
+
+| What | When | What is in it |
+| --- | --- | --- |
+| The last release has a known vulnerability, and `main` has the fix | The same day | The last release with only the vulnerable crates updated |
+| The last release is tagged, but GitHub or the AUR doesn't have it | In the next run | The same commit again |
+| `main` has a version that isn't tagged | At once. The owner merged the release pull request | `main` as it is |
+| Something else that ships has changed | Once the last release is a week old | All of `main` |
+
+Ordinary changes wait for a week so that AUR users get one update with all of them instead of one per merge. Changes to CI, docs, tests and dev-dependencies never cause a release. `UNSHIPPED` in [`release_config.sh`](../.github/scripts/release_config.sh) lists those paths.
+
+Every release goes through the same steps, one release at a time:
+
+1. The release is one commit with the new version and its [CHANGELOG.md](../CHANGELOG.md) section. git-cliff writes the section from the commits, and the updated dependencies are listed under it.
+2. That exact commit has to pass the tests and the benchmark, and its packages have to install and start on a clean Arch system. If one of these fails, nothing is published and an issue asks for the owner. The next daily run tries again.
+3. Then [`release.yml`](../.github/workflows/release.yml) tags the commit, publishes the tarballs with a build attestation, and updates the `zenith-bar` and `zenith-bar-bin` AUR packages.
+4. [`bring_back.sh`](../.github/scripts/bring_back.sh) merges the tag into `main`.
+
+When a run dies between two of these steps, the next one picks up there.
+
+The version follows the commits since the last release: a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) makes it a major one, a `feat:` a minor one, anything else a patch.
+
+### The release pull request
+
+[`release-pr.yml`](../.github/workflows/release-pr.yml) keeps a pull request open that shows the next ordinary release. Nobody has to merge it. Merging it releases that version the same day. If a security release or an undo takes that version number first, the pull request is opened again with the next one.
+
+A major version goes out only that way. An issue assigned to the owner links the pull request, and merging it is the whole approval. Until then security fixes still go out, and everything else waits.
+
+### Security fixes
+
+Only RustSec vulnerabilities in crates the packages contain count, and `deny.toml` can ignore one with a reason. The release takes the last one, changes those crates in `Cargo.lock` to what `main` uses, and bumps the patch version. The commit also takes `main`'s workflow files, because GitHub won't let a workflow push older ones. When the fix needs more than `Cargo.lock`, all of `main` is released that day instead. Each crate that can be fixed is, whatever the others need, and the release notes name what stays open.
+
+### When it stops
+
+An issue named "A release needs you" says why and what to do, and closes once the last release is on GitHub and in the AUR. It opens when a release fails, after three automatic releases in a week, when `main`'s dependencies have a vulnerability the last release doesn't, or when someone changed the release pull request by hand.
 
 ```sh
-# 1. Bump the version in Cargo.toml (no "v"), refresh the lockfile.
-cargo update -p zenith-bar
-# 2. Regenerate the changelog for the new tag.
-git cliff --tag v2.0.0 -o CHANGELOG.md
-git commit -am "chore(release): prepare for v2.0.0"
-# 3. Tag and push.
-git tag -s v2.0.0 -m "Zenith 2.0.0"
-git push origin main v2.0.0
+gh workflow disable security-release.yml                     # stop every automatic release (enable turns it back on)
+gh workflow run security-release.yml -f undo=v2.6.0          # ship that version again as the newest
+gh workflow run security-release.yml -f now=true             # release main without waiting for the week to end
+gh workflow run security-release.yml -f now=true -f dry_run=true   # build, test and install it, publish nothing
 ```
+
+When an undo fails before it has published anything, an issue named "An undo needs you" says so. Nothing tries an undo again by itself and nothing closes that issue, so run the command again and close it.
+
+An undo also pauses automatic releases, security fixes included, until the release pull request is merged after it. Revert or pin what was bad on `main` before that.
+
+### By hand
+
+Disable `security-release.yml` first, or it releases the new version as soon as `main` has it. Then bump `version` in `Cargo.toml`, run `cargo update -p zenith-bar` and `git cliff --tag vX.Y.Z -o CHANGELOG.md`, and commit `chore(release): prepare for vX.Y.Z`. When CI is green:
+
+```sh
+git tag -s vX.Y.Z -m "Zenith X.Y.Z"
+git push origin vX.Y.Z
+```
+
+The tag starts `release.yml`. Enable `security-release.yml` again once the release is out.
 
 The workflow refuses a tag that doesn't match the `Cargo.toml` version.
-
-## Automatic security releases
-
-[`security-release.yml`](../.github/workflows/security-release.yml) releases a security fix without waiting for a maintainer. It runs after every audit of `main`, daily at least:
-
-1. It audits the last release, as shipped. Only RustSec vulnerabilities in crates the packages contain count, and `deny.toml` can ignore one with a reason.
-2. If `main` already has the fixed versions, it takes the last release, changes those crates in `Cargo.lock` to what `main` uses, and bumps the patch version. Nothing else that is unreleased on `main` goes into the packages. The commit does take `main`'s workflow files: GitHub won't let a workflow push older ones.
-3. That exact commit has to pass the tests, and its packages have to install and start on a clean Arch system.
-4. Then it tags the commit, publishes it like any other release, merges the tag back into `main`, and opens an issue that says what shipped.
-
-It stands back and opens an issue when the fix needs more than `Cargo.lock`, when `main` holds a version that isn't tagged yet, or after three automatic releases in a week.
-
-```sh
-gh workflow disable security-release.yml                     # stop it (enable turns it back on)
-gh workflow run security-release.yml -f undo=v2.6.1          # ship that version again as the newest
-```
-
-An undo also pauses automatic releases until the next signed one. Pin or ignore the bad update on `main` before that.
 
 ## Previewing
 
