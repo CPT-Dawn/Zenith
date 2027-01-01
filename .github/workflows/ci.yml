@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Called on a release commit before it ships (security-release.yml).
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
   # Daily too: a quiet tree still breaks when a toolchain or runner moves.
   schedule:
     - cron: "47 6 * * *"
@@ -13,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,12 +38,16 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # Lints judge new code, not a release that passed them when it was written.
       - name: Format
+        if: ${{ !inputs.ref }}
         run: cargo fmt --check
 
       - name: Clippy
+        if: ${{ !inputs.ref }}
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests
